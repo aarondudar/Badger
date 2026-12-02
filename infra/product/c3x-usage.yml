@@ -1,0 +1,20 @@
+# Usage estimates for the product stack's cost breakdown (Terraform resource addresses).
+# Learner Lab numbers: one API task, light demo traffic.
+version: 0.1
+resource_usage:
+  aws_lb.api:
+    monthly_lcu_hours: 30              # ~0.04 LCU average x 730 hours (light traffic)
+  aws_ecs_service.api:
+    monthly_cpu_hours: 730             # 1 task x 0.25 vCPU, always on
+  aws_cloudwatch_log_group.api[*]:
+    monthly_data_ingested_gb: 1
+    monthly_data_stored_gb: 1
+  aws_s3_bucket.web:
+    standard:
+      storage_gb: 1                    # one HTML page
+      monthly_tier_2_requests: 100000  # GETs from CloudFront
+  aws_cloudfront_distribution.web:
+    monthly_data_transfer_to_internet_gb:
+      us: 5
+    monthly_http_requests:
+      us: 100000                       # page loads, API calls and badge views
