@@ -45,10 +45,10 @@ locals {
   alb_sg_id = var.alb_security_group_id != null ? var.alb_security_group_id : aws_security_group.alb[0].id
   api_sg_id = var.api_security_group_id != null ? var.api_security_group_id : aws_security_group.api[0].id
 
-  cluster_name  = var.ecs_cluster_name != null ? var.ecs_cluster_name : aws_ecs_cluster.interim[0].name
-  log_group     = var.api_log_group_name != null ? var.api_log_group_name : aws_cloudwatch_log_group.api[0].name
-  web_bucket    = var.web_bucket_name != null ? var.web_bucket_name : "badger-web-${data.aws_caller_identity.current.account_id}"
-  lab_role_arn  = data.aws_iam_role.lab.arn
+  cluster_name = var.ecs_cluster_name != null ? var.ecs_cluster_name : aws_ecs_cluster.interim[0].name
+  log_group    = var.api_log_group_name != null ? var.api_log_group_name : aws_cloudwatch_log_group.api[0].name
+  web_bucket   = var.web_bucket_name != null ? var.web_bucket_name : "badger-web-${data.aws_caller_identity.current.account_id}"
+  lab_role_arn = data.aws_iam_role.lab.arn
 }
 
 # ---------- Interim security groups ----------
