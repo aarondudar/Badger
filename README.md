@@ -6,6 +6,8 @@ Submit a public GitHub repo URL; Badger scans its JavaScript with the course SAS
 
 Requires Docker. No AWS account needed: AWS services are emulated locally.
 
+From the repo root: `npm run setup` once, then `npm start` (in-memory, no Docker) or `npm run up` (full stack). `npm test` runs the tests.
+
 ```sh
 cp .env.example .env
 docker compose up --build
