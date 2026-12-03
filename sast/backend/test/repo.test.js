@@ -193,6 +193,62 @@ test('POST /scan/repo returns 503 and marks the record failed if the queue is do
   }
 });
 
+// --- Dashboard routes ---
+
+test('GET /scans/recent lists scans across repos, newest first, with a limit', async () => {
+  await submit('https://github.com/feed/one');
+  await tick();
+  await submit('https://github.com/feed/two');
+  await tick();
+  const third = await (await submit('https://github.com/feed/three')).json();
+
+  const body = await (await fetch(`${base}/scans/recent?limit=2`)).json();
+  assert.equal(body.scans.length, 2);
+  assert.equal(body.scans[0].scanId, third.scanId);
+  assert.deepEqual(body.scans.map((s) => s.repo), ['feed/three', 'feed/two']);
+  assert.ok(body.scans.every((s, i) => i === 0 || body.scans[i - 1].scanId > s.scanId));
+});
+
+test('GET /scans/recent clamps the limit and ignores junk', async () => {
+  const all = await (await fetch(`${base}/scans/recent?limit=500`)).json();
+  assert.ok(all.scans.length <= 100);
+  const junk = await fetch(`${base}/scans/recent?limit=abc`);
+  assert.equal(junk.status, 200);
+  assert.ok((await junk.json()).scans.length <= 20);
+});
+
+test('GET /status reports the API and queue depth, never cached', async () => {
+  const res = await fetch(`${base}/status`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  const body = await res.json();
+  assert.equal(body.api, 'ok');
+  assert.equal(body.queue.waiting, queue.messages.length);
+  assert.equal(body.queue.inFlight, 0);
+});
+
+test('GET /status still answers when the queue cannot be read', async () => {
+  const stats = queue.stats;
+  queue.stats = async () => { throw new Error('SQS unavailable'); };
+  const original = console.error; console.error = () => {};
+  try {
+    const body = await (await fetch(`${base}/status`)).json();
+    assert.equal(body.api, 'ok');
+    assert.equal(body.queue, null);
+  } finally {
+    queue.stats = stats; console.error = original;
+  }
+});
+
+test('CORS: dashboard routes follow the allow-list', async () => {
+  for (const path of ['/scans/recent', '/status']) {
+    const ok = await fetch(`${base}${path}`, { headers: { origin: ORIGIN } });
+    assert.equal(ok.headers.get('access-control-allow-origin'), ORIGIN);
+    const bad = await fetch(`${base}${path}`, { headers: { origin: 'https://evil.example' } });
+    assert.equal(bad.headers.get('access-control-allow-origin'), null);
+  }
+});
+
 test('existing SAST routes and /health still respond', async () => {
   assert.equal((await (await fetch(`${base}/health`)).json()).status, 'healthy');
   const scan = await fetch(`${base}/scan/code`, {

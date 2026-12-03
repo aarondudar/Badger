@@ -61,6 +61,29 @@ export const createRepoRouter = ({ store, queue, allowedOrigins = [] }) => {
     }
   });
 
+  // Newest scans across all repos, for the dashboard (docs/contracts.md).
+  router.get('/scans/recent', apiCors, async (req, res, next) => {
+    try {
+      const requested = Number.parseInt(req.query.limit ?? '20', 10);
+      const limit = Number.isNaN(requested) ? 20 : Math.min(Math.max(requested, 1), 100);
+      return res.json({ scans: await store.listRecent(limit) });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // Queue depth, for the dashboard. queue: null if SQS can't be read right now.
+  router.get('/status', apiCors, async (req, res) => {
+    let queueStats = null;
+    try {
+      queueStats = await queue.stats();
+    } catch (error) {
+      console.error('queue stats failed', error);
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json({ api: 'ok', queue: queueStats, checkedAt: new Date().toISOString() });
+  });
+
   // Badges are open on purpose: READMEs load them through GitHub's image proxy.
   router.get('/badge/:owner/:repo', async (req, res, next) => {
     try {

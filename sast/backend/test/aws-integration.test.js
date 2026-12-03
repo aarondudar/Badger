@@ -37,6 +37,12 @@ test('DynamoDB store round-trip against the emulator', opts, async () => {
   assert.ok(history.every((s, i) => i === 0 || history[i - 1].scanId > s.scanId), 'newest first');
 
   assert.equal(await store.updateScan(repo, 'missing', { status: 'failed' }), null);
+
+  // The recent-scans index lists this repo's newest scans first, across the table.
+  const recent = await store.listRecent(5);
+  assert.equal(recent.length, 5);
+  assert.equal(recent[0].scanId, latest.scanId);
+  assert.ok(recent.every((s, i) => i === 0 || recent[i - 1].scanId > s.scanId), 'newest first');
 });
 
 test('SQS queue delivers the job message', opts, async () => {

@@ -40,6 +40,10 @@ curl localhost:3000/grade/expressjs/cors/history
 
 # README badge (SVG, cached 5 minutes): latest grade, "scanning", or "unknown"
 curl -i localhost:3000/badge/expressjs/cors
+
+# Dashboard: newest scans across all repos (default 20, max 100), and queue depth
+curl 'localhost:3000/scans/recent?limit=5'
+curl localhost:3000/status
 ```
 
 Owner and repo are case-insensitive. To use the badge in a README:
