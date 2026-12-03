@@ -98,8 +98,8 @@ API and worker are the same image with different commands ([decision 0002](decis
 These parts of the diagram are proposals, to be settled in decision records before Milestone 3 deploys:
 
 - **Networking:** public subnets with public IPs and no NAT gateway (a NAT gateway is a fixed hourly cost against the Learner Lab budget), with inbound access restricted by security groups. Alternative: private subnets with NAT or VPC endpoints.
-- **Deploy tooling:** CloudFormation templates driven by `deploy.sh`, or plain AWS CLI scripts.
-- **Public API exposure:** browser and badge requests go straight to the load balancer; routing them through CloudFront is an option. HTTPS needs a certificate, which may not be possible in Learner Lab.
+- **Deploy tooling:** settled: one Terraform stack in `infra/product`, applied by `infra/product/deploy.sh`.
+- **Public API exposure:** settled in [decision 0003](decisions/0003-api-behind-cloudfront.md). CloudFront is blocked in Learner Lab, so the page is on the S3 website endpoint and the browser calls the load balancer directly, all over HTTP.
 - **Alarm design:** owned by the Worker role (metric, thresholds, notification).
 
 ## Ownership

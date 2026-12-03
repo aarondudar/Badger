@@ -1,7 +1,11 @@
 # 0003: Serve the API through CloudFront, on the same origin as the web page
 
-- Status: proposed
+- Status: accepted, with the fallback in effect (see Update)
 - Date: 2026-12-02
+
+## Update (2026-12-02): CloudFront unavailable in Learner Lab
+
+The Learner Lab role (`voclabs`) is denied every CloudFront action: `CreateDistribution`, `CreateOriginAccessControl`, `GetDistribution`, `ListCachePolicies` all return `AccessDenied`, and `iam simulate-principal-policy` reports `implicitDeny`. So the fallback below is what's deployed: the page is served over HTTP from the S3 website endpoint, the browser calls the ALB directly over HTTP (no mixed content, since both are HTTP), and `ALLOWED_ORIGINS` is the website origin. Option 3 remains the design for an account where CloudFront is allowed.
 
 ## Context
 
