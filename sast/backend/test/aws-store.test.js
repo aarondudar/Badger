@@ -1,7 +1,7 @@
 // Unit tests for the DynamoDB/SQS adapters, with fake clients that record commands.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createDynamoStore, createSqsQueue } from '../aws/scan-store.js';
+import { createDynamoStore, createSqsQueue, FEED, RECENT_INDEX } from '../aws/scan-store.js';
 
 const fakeClient = (responder = () => ({})) => {
   const calls = [];
@@ -90,4 +90,51 @@ test('SQS queue sends the job message as JSON to QUEUE_URL', async () => {
 test('adapters refuse to start without their resource names', () => {
   assert.throws(() => createDynamoStore({ ddb: fakeClient() }), /TABLE_NAME/);
   assert.throws(() => createSqsQueue({ sqs: fakeClient() }), /QUEUE_URL/);
+});
+
+test('createScan tags every record for the recent-scans index', async () => {
+  const ddb = fakeClient();
+  const scan = await createDynamoStore({ ddb, tableName: 'scans' }).createScan('o/r');
+  assert.equal(scan.feed, FEED);
+  assert.equal(ddb.calls[0].input.Item.feed, FEED);
+});
+
+test('listRecent queries the index newest first and clamps the limit', async () => {
+  const ddb = fakeClient(() => ({ Items: [{ scanId: 'b' }, { scanId: 'a' }] }));
+  const store = createDynamoStore({ ddb, tableName: 'scans' });
+  assert.deepEqual(await store.listRecent(5), [{ scanId: 'b' }, { scanId: 'a' }]);
+  await store.listRecent(1000);
+  const [first, second] = ddb.calls;
+  assert.equal(first.name, 'QueryCommand');
+  assert.equal(first.input.IndexName, RECENT_INDEX);
+  assert.equal(first.input.KeyConditionExpression, '#feed = :feed');
+  assert.deepEqual(first.input.ExpressionAttributeValues, { ':feed': FEED });
+  assert.equal(first.input.ScanIndexForward, false);
+  assert.equal(first.input.Limit, 5);
+  assert.equal(second.input.Limit, 100);
+});
+
+test('listRecent falls back to a sorted scan when the index does not exist yet', async () => {
+  const ddb = fakeClient((cmd) => {
+    if (cmd.constructor.name === 'QueryCommand') {
+      const e = new Error('The table does not have the specified index'); e.name = 'ValidationException'; throw e;
+    }
+    return { Items: [{ scanId: '2026-01-01' }, { scanId: '2026-03-01' }, { scanId: '2026-02-01' }] };
+  });
+  const out = await createDynamoStore({ ddb, tableName: 'scans' }).listRecent(2);
+  assert.deepEqual(out.map((s) => s.scanId), ['2026-03-01', '2026-02-01']);
+  assert.equal(ddb.calls[1].name, 'ScanCommand');
+});
+
+test('listRecent does not hide other DynamoDB errors', async () => {
+  const ddb = fakeClient(() => { const e = new Error('throttled'); e.name = 'ProvisionedThroughputExceededException'; throw e; });
+  await assert.rejects(createDynamoStore({ ddb, tableName: 'scans' }).listRecent(), /throttled/);
+});
+
+test('SQS queue stats reads waiting and in-flight counts', async () => {
+  const sqs = fakeClient(() => ({ Attributes: { ApproximateNumberOfMessages: '3', ApproximateNumberOfMessagesNotVisible: '1' } }));
+  const stats = await createSqsQueue({ sqs, queueUrl: 'http://q/scan-jobs' }).stats();
+  assert.deepEqual(stats, { waiting: 3, inFlight: 1 });
+  assert.equal(sqs.calls[0].name, 'GetQueueAttributesCommand');
+  assert.equal(sqs.calls[0].input.QueueUrl, 'http://q/scan-jobs');
 });

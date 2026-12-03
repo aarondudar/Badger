@@ -43,6 +43,19 @@ Request:
 
 `:owner` and `:repo` in all `GET` routes are matched case-insensitively (lowercased before lookup).
 
+### `GET /scans/recent`
+
+For the dashboard: the newest scans across all repos.
+
+- `200`: `{ "scans": [ ...scan records ] }`, newest first. `?limit=` sets how many (default 20, at most 100; values out of range are clamped).
+- Read from the `recent` index (see [Scan record](#scan-record-dynamodb)); records written before the index existed are missing from it.
+
+### `GET /status`
+
+For the dashboard: API and queue health.
+
+- `200` always, `Cache-Control: no-store`: `{ "api": "ok", "queue": { "waiting": 0, "inFlight": 1 }, "checkedAt": "<ISO>" }`. `waiting` = jobs not yet picked up, `inFlight` = jobs a worker is processing (SQS `ApproximateNumberOfMessages` / `…NotVisible`). `queue` is `null` if SQS can't be read.
+
 ### URL validation
 
 Accept only:
@@ -75,6 +88,8 @@ Queue: `QUEUE_URL`. Body is JSON:
 
 Table `TABLE_NAME` (`scans`): partition key `repo` (string), sort key `scanId` (string). Latest scan: query by `repo` with `ScanIndexForward: false`, `Limit: 1`.
 
+Global secondary index `recent`: partition key `feed` (string), sort key `scanId`, all attributes projected. Every record is written with `feed: "all"`, so one query on `feed = "all"` with `ScanIndexForward: false` lists all repos' scans newest first (`GET /scans/recent`).
+
 ```json
 {
   "repo": "owner/name",
@@ -87,13 +102,15 @@ Table `TABLE_NAME` (`scans`): partition key `repo` (string), sort key `scanId` (
   "counts": { "high": 2, "medium": 5, "low": 1 },
   "score": 71,
   "grade": "C",
-  "reportKey": "reports/owner/name/2026-10-21T18:04:11.532Z_a1b2c3.json"
+  "reportKey": "reports/owner/name/2026-10-21T18:04:11.532Z_a1b2c3.json",
+  "feed": "all"
 }
 ```
 
 | Field | Type | Present when |
 |---|---|---|
 | `repo`, `scanId`, `status`, `requestedAt` | string | always |
+| `feed` | `"all"` (index key for `GET /scans/recent`) | always, from records created by the API with this change |
 | `status` | `queued` \| `running` \| `complete` \| `failed` | always |
 | `completedAt` | ISO string | `complete`, `failed` |
 | `commitSha` | string (40 hex) | `complete`; `failed` if the clone succeeded |

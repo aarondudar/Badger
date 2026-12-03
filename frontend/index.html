@@ -3,113 +3,549 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Badger</title>
+  <title>Badger · Security grades for GitHub repos</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 16px; color: #1d2330; }
-    h1 { margin: 0 0 4px; }
-    .sub { color: #5b6372; margin: 0 0 24px; }
-    form { display: flex; gap: 8px; }
-    input { flex: 1; min-width: 0; padding: 10px; border: 1px solid #c5ccd6; border-radius: 8px; font-size: 15px; }
-    button { padding: 10px 16px; border: 0; border-radius: 8px; background: #0b5394; color: #fff; font-size: 15px; cursor: pointer; }
-    button:disabled { opacity: .6; cursor: default; }
-    #result { margin-top: 24px; padding: 16px; border: 1px solid #e1e6ec; border-radius: 8px; }
-    #result[hidden] { display: none; }
-    .error { color: #c62828; }
-    .muted { color: #5b6372; }
-    pre { background: #f3f6fa; padding: 8px; border-radius: 6px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
+    :root {
+      --bg: #f4f5f7; --card: #ffffff; --line: #e4e7ec; --line-soft: #f0f2f5;
+      --ink: #15181e; --muted: #5a616d; --blue: #2f5fc4; --blue-dark: #1e4496; --blue-tint: #e8effc;
+      --green: #1e6b3a; --green-tint: #e6f4ea; --amber: #7a4d00; --amber-tint: #fdf1dc;
+      --red: #9b1c1c; --red-tint: #fde8e8; --grey-tint: #eef1f5; --orange: #e8730c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, system-ui, sans-serif; }
+    h1, .num { font-family: "Space Grotesk", Inter, sans-serif; }
+    h1 { margin: 0; font-size: 28px; }
+    h2 { margin: 0; font-size: 16px; font-weight: 600; }
+    button { font: inherit; cursor: pointer; }
+    .muted { color: var(--muted); }
+    .shell { display: flex; flex-wrap: wrap; min-height: 100vh; }
+
+    nav.side { flex: 1 1 200px; max-width: 240px; background: var(--card); border-right: 1px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 28px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-family: "Space Grotesk", sans-serif; font-size: 22px; font-weight: 700; }
+    .nav-links { display: flex; flex-direction: column; gap: 4px; }
+    .nav-links a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #454c58; text-decoration: none; }
+    .nav-links a:hover { background: var(--bg); color: var(--ink); }
+    .nav-links a.active { background: var(--blue-tint); color: var(--blue-dark); font-weight: 600; }
+    .team { margin-top: auto; padding: 12px; border-radius: 10px; background: var(--bg); font-size: 12px; color: #4f5663; }
+
+    main { flex: 999 1 560px; min-width: 0; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 24px; }
+    .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill { padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .chip { padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--grey-tint); color: #3b414b; }
+    .btn { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-weight: 500; }
+    .btn:hover { border-color: #c9ced7; }
+    .btn-primary { border: 0; border-radius: 8px; background: var(--blue); color: #fff; font-weight: 600; padding: 12px 20px; }
+    .btn-primary:hover { background: var(--blue-dark); }
+    .btn-primary:disabled { opacity: .6; cursor: default; }
+
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    .kpis { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .kpi .label { font-size: 13px; color: var(--muted); font-weight: 500; }
+    .kpi .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .kpi .num { font-size: 28px; font-weight: 700; }
+    .kpi .note { font-size: 12px; color: var(--muted); }
+
+    form.scan { display: flex; flex-wrap: wrap; gap: 8px; }
+    form.scan input { flex: 1 1 260px; min-width: 0; padding: 12px 14px; border: 1px solid #cfd4dc; border-radius: 8px; font: inherit; }
+    form.scan input:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .stages { display: flex; flex-wrap: wrap; gap: 8px; }
+    .stage { padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--grey-tint); color: #4f5663; }
+    .stage.done { background: var(--green-tint); color: var(--green); }
+    .stage.now { background: var(--blue-tint); color: var(--blue-dark); }
+    .stage.bad { background: var(--red-tint); color: var(--red); }
+    .message { margin: 0; min-height: 20px; }
+    .message.error { color: var(--red); font-weight: 500; }
+
+    .result { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 20px; }
+    .mascot { width: 150px; height: 150px; flex: none; }
+    .mascot svg { width: 100%; height: 100%; display: block; }
+    .mascot svg[hidden] { display: none; }
+    .result-body { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+    .grade-line { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .grade { font-family: "Space Grotesk", sans-serif; font-size: 56px; line-height: 1; font-weight: 700; }
+    .verdict { font-weight: 600; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .snippet { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+    .snippet[hidden] { display: none; }
+    .snippet code { flex: 1 1 220px; min-width: 0; padding: 8px 10px; border-radius: 6px; background: var(--bg); font-size: 12px; overflow-wrap: anywhere; }
+
+    .legend { display: flex; gap: 14px; font-size: 12px; color: #4f5663; flex-wrap: wrap; }
+    .legend span { display: flex; align-items: center; gap: 6px; }
+    .key { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .bars { display: flex; align-items: flex-end; gap: 10px; height: 180px; border-bottom: 1px solid var(--line); padding-bottom: 0; }
+    .bars + .bar-labels { margin-top: 0; }
+    .bar-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+    .bar-val { font-size: 11px; color: #4f5663; }
+    .bar-stack { width: 100%; max-width: 34px; display: flex; flex-direction: column; }
+    .bar-labels { display: flex; gap: 10px; margin-top: -8px; padding-top: 0; }
+    .bar-labels span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 11px; color: #4f5663; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .empty-chart { height: 180px; display: flex; align-items: center; justify-content: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; text-align: center; padding: 0 16px; }
+
+    .sys-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #9aa3b2; }
+    .sys-row .name { font-weight: 600; }
+    .sys-row .val { margin-left: auto; font-size: 13px; font-weight: 600; text-align: right; }
+
+    .table-card { padding: 20px 0 8px; }
+    .table-head { display: flex; justify-content: space-between; align-items: center; padding: 0 22px; gap: 8px; flex-wrap: wrap; }
+    .table-scroll { overflow-x: auto; }
+    .table { min-width: 820px; font-size: 13px; }
+    .tr { display: grid; grid-template-columns: minmax(200px, 2.2fr) 70px 70px 130px 80px 110px 120px; column-gap: 10px; align-items: center; padding: 11px 22px; border-top: 1px solid var(--line-soft); }
+    .tr.th { border-top: 0; color: #4f5663; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; padding-top: 6px; }
+    .tr.selected { background: #f2f6fe; }
+    .tr:not(.th):hover { background: #f7f9fc; }
+    .repo-btn { border: 0; background: none; padding: 0; font-weight: 600; color: var(--ink); text-align: left; overflow-wrap: anywhere; }
+    .repo-btn:hover { color: var(--blue-dark); text-decoration: underline; }
+    .gpill { display: inline-block; min-width: 34px; text-align: center; padding: 3px 8px; border-radius: 6px; font-weight: 700; }
+    .table-empty { padding: 24px 22px; color: var(--muted); border-top: 1px solid var(--line-soft); }
+
+    @media (max-width: 640px) {
+      nav.side { max-width: none; border-right: 0; border-bottom: 1px solid var(--line); padding: 16px; gap: 12px; }
+      .nav-links { flex-direction: row; flex-wrap: wrap; }
+      .team { display: none; }
+      main { padding: 20px 16px 40px; }
+      .kpis { gap: 10px; }
+      .kpi.card { padding: 14px; }
+      .kpi .num { font-size: 24px; }
+    }
   </style>
 </head>
 <body>
-  <h1>Badger</h1>
-  <p class="sub">Get a security grade badge for any public GitHub repository.</p>
-  <form id="scan-form">
-    <input id="repo-url" type="url" placeholder="https://github.com/owner/repo" required>
-    <button id="scan-button">Scan</button>
-  </form>
-  <div id="result" hidden></div>
-  <script>
-    // API base: same origin by default. When the page is hosted on S3 + CloudFront
-    // and the API lives elsewhere, set window.BADGER_API before this script runs.
-    const API = (window.BADGER_API || '').replace(/\/$/, '');
-    const POLL_MS = 3000;
-    const MAX_POLLS = 100; // ~5 minutes
+<div class="shell">
+  <nav class="side" aria-label="Main">
+    <div class="brand">
+      <svg viewBox="0 0 200 200" width="36" height="36" aria-hidden="true"><circle cx="58" cy="52" r="16" fill="#2a2d33"/><circle cx="142" cy="52" r="16" fill="#2a2d33"/><ellipse cx="100" cy="102" rx="62" ry="56" fill="#ece8df" stroke="#2a2d33" stroke-width="6"/><path d="M66 48 C56 72 56 100 66 126 C72 134 84 130 84 118 C82 98 82 72 84 50 C80 44 70 44 66 48 Z M134 48 C144 72 144 100 134 126 C128 134 116 130 116 118 C118 98 118 72 116 50 C120 44 130 44 134 48 Z" fill="#2a2d33"/><ellipse cx="100" cy="132" rx="24" ry="18" fill="#f8f6f0"/><ellipse cx="100" cy="122" rx="9" ry="6" fill="#15181e"/></svg>
+      Badger
+    </div>
+    <div class="nav-links">
+      <a class="active" href="#top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</a>
+      <a href="#scan-card"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Scan a repo</a>
+      <a href="#activity"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Activity</a>
+      <a href="#recent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Recent scans</a>
+    </div>
+    <div class="team">CS6620 Cloud Computing<br>Team 1: Aaron, Caleb, Louis</div>
+  </nav>
 
-    const form = document.getElementById('scan-form');
-    const button = document.getElementById('scan-button');
-    const result = document.getElementById('result');
+  <main id="top">
+    <div class="top">
+      <div>
+        <h1>Overview</h1>
+        <p class="muted" style="margin: 4px 0 0">Security grades for public GitHub repos, scanned on AWS</p>
+      </div>
+      <div class="top-actions">
+        <span class="pill" id="api-pill" style="background: var(--grey-tint); color: #3b414b">Connecting…</span>
+        <button class="btn" type="button" id="refresh">Refresh</button>
+      </div>
+    </div>
 
-    // Build output with DOM nodes, never innerHTML, so API text can't inject markup.
-    const el = (tag, props = {}, ...children) => {
-      const node = Object.assign(document.createElement(tag), props);
-      node.append(...children);
-      return node;
-    };
-    const show = (...nodes) => { result.hidden = false; result.replaceChildren(...nodes); };
-    const showError = (message) => show(el('p', { className: 'error', textContent: message }));
+    <section class="kpis" aria-label="Summary">
+      <div class="card kpi"><span class="label" id="kpi-scans-label">Recent scans</span><div class="row"><span class="num" id="kpi-scans">–</span><span class="pill" style="background: var(--blue-tint); color: var(--blue-dark)">all repos</span></div><span class="note" id="kpi-scans-note">&nbsp;</span></div>
+      <div class="card kpi"><span class="label">Average score</span><div class="row"><span class="num" id="kpi-score">–</span><span class="pill" id="kpi-score-tag" style="background: var(--grey-tint); color: #3b414b">–</span></div><span class="note">Across complete scans with JS files</span></div>
+      <div class="card kpi"><span class="label">Failed scans</span><div class="row"><span class="num" id="kpi-failed">–</span><span class="pill" id="kpi-failed-tag" style="background: var(--grey-tint); color: #3b414b">–</span></div><span class="note">Clone or scan errors</span></div>
+      <div class="card kpi"><span class="label">Queue</span><div class="row"><span class="num" id="kpi-queue">–</span><span class="pill" style="background: var(--blue-tint); color: var(--blue-dark)">SQS</span></div><span class="note" id="kpi-queue-note">Jobs waiting for the worker</span></div>
+    </section>
 
-    const getJson = async (url, options) => {
-      const response = await fetch(url, options);
-      let body = {};
-      try { body = await response.json(); } catch { /* non-JSON error page */ }
-      if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
-      return body;
-    };
+    <div class="grid">
+      <section class="card" id="scan-card" aria-labelledby="scan-title">
+        <h2 id="scan-title">Scan a repository</h2>
+        <form class="scan" id="scan-form">
+          <label class="sr-only" for="repo-url">GitHub repository URL</label>
+          <input id="repo-url" type="url" placeholder="https://github.com/owner/repo" required autocomplete="off">
+          <button class="btn-primary" id="scan-button">Scan</button>
+        </form>
+        <div class="stages" aria-hidden="true">
+          <span class="stage" data-stage="queued">1 Queued</span>
+          <span class="stage" data-stage="running">2 Cloning and scanning</span>
+          <span class="stage" data-stage="complete">3 Graded</span>
+        </div>
+        <p class="message" id="message" role="status" aria-live="polite">Paste a public GitHub repo. The badger will grade its JavaScript.</p>
+      </section>
 
-    const showComplete = (scan) => {
-      const badgeUrl = new URL(`${API}/badge/${scan.repo}`, location.href).href;
-      const snippet = `[![security](${badgeUrl})](https://github.com/${scan.repo})`;
-      const summary = scan.grade === 'N/A'
-        ? 'No JavaScript or TypeScript files found, so there is nothing to grade.'
-        : `Grade ${scan.grade} (score ${scan.score}/100)`;
-      const counts = scan.counts
-        ? `${scan.counts.high} high, ${scan.counts.medium} medium, ${scan.counts.low} low across ${scan.jsFilesScanned} files`
-        : '';
-      const copy = el('button', { type: 'button', textContent: 'Copy' });
-      copy.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(snippet); copy.textContent = 'Copied'; }
-        catch { copy.textContent = 'Select and copy manually'; }
-      });
-      show(
-        el('p', {}, el('strong', { textContent: scan.repo }), `: ${summary}`),
-        counts ? el('p', { className: 'muted', textContent: counts }) : '',
-        // Query string busts the 5-minute cache so the fresh grade shows here.
-        el('img', { src: `${badgeUrl}?v=${encodeURIComponent(scan.scanId)}`, alt: `security grade ${scan.grade}` }),
-        el('p', { className: 'muted', textContent: 'Add this to your README:' }),
-        el('pre', { textContent: snippet }),
-        copy,
+      <section class="card result" id="result" aria-label="Selected scan">
+        <div class="mascot">
+          <svg data-mood="up" hidden viewBox="0 0 200 200" role="img" aria-label="Badger giving a thumbs up"><circle cx="58" cy="52" r="16" fill="#2a2d33"/><circle cx="58" cy="52" r="8" fill="#c9c2b6"/><circle cx="142" cy="52" r="16" fill="#2a2d33"/><circle cx="142" cy="52" r="8" fill="#c9c2b6"/><ellipse cx="100" cy="102" rx="62" ry="56" fill="#ece8df" stroke="#2a2d33" stroke-width="3"/><path d="M66 48 C56 72 56 100 66 126 C72 134 84 130 84 118 C82 98 82 72 84 50 C80 44 70 44 66 48 Z" fill="#2a2d33"/><path d="M134 48 C144 72 144 100 134 126 C128 134 116 130 116 118 C118 98 118 72 116 50 C120 44 130 44 134 48 Z" fill="#2a2d33"/><circle cx="74" cy="98" r="6" fill="#fff"/><circle cx="75" cy="99" r="3" fill="#15181e"/><circle cx="126" cy="98" r="6" fill="#fff"/><circle cx="125" cy="99" r="3" fill="#15181e"/><circle cx="64" cy="138" r="7" fill="#f2b8a8"/><circle cx="136" cy="138" r="7" fill="#f2b8a8"/><ellipse cx="100" cy="132" rx="24" ry="18" fill="#f8f6f0"/><ellipse cx="100" cy="122" rx="9" ry="6" fill="#15181e"/><path d="M87 137 Q100 150 113 137" fill="none" stroke="#15181e" stroke-width="3" stroke-linecap="round"/><rect x="158" y="88" width="13" height="36" rx="6.5" fill="#2a2d33" stroke="#ece8df" stroke-width="2"/><rect x="148" y="116" width="38" height="34" rx="11" fill="#2a2d33" stroke="#ece8df" stroke-width="2"/><path d="M156 127 H180 M156 135 H180 M156 143 H180" stroke="#5a606b" stroke-width="2" stroke-linecap="round"/></svg>
+          <svg data-mood="shrug" viewBox="0 0 200 200" role="img" aria-label="Badger shrugging"><circle cx="58" cy="52" r="16" fill="#2a2d33"/><circle cx="58" cy="52" r="8" fill="#c9c2b6"/><circle cx="142" cy="52" r="16" fill="#2a2d33"/><circle cx="142" cy="52" r="8" fill="#c9c2b6"/><ellipse cx="100" cy="102" rx="62" ry="56" fill="#ece8df" stroke="#2a2d33" stroke-width="3"/><path d="M66 48 C56 72 56 100 66 126 C72 134 84 130 84 118 C82 98 82 72 84 50 C80 44 70 44 66 48 Z" fill="#2a2d33"/><path d="M134 48 C144 72 144 100 134 126 C128 134 116 130 116 118 C118 98 118 72 116 50 C120 44 130 44 134 48 Z" fill="#2a2d33"/><circle cx="74" cy="99" r="6" fill="#fff"/><circle cx="74" cy="101" r="3" fill="#15181e"/><circle cx="126" cy="99" r="6" fill="#fff"/><circle cx="126" cy="101" r="3" fill="#15181e"/><path d="M66 95 H82 M118 95 H134" stroke="#2a2d33" stroke-width="5" stroke-linecap="round"/><ellipse cx="100" cy="132" rx="24" ry="18" fill="#f8f6f0"/><ellipse cx="100" cy="122" rx="9" ry="6" fill="#15181e"/><path d="M88 141 Q94 137 100 141 Q106 145 112 140" fill="none" stroke="#15181e" stroke-width="3" stroke-linecap="round"/><path d="M44 150 L28 126 M156 150 L172 126" stroke="#2a2d33" stroke-width="10" stroke-linecap="round"/><ellipse cx="26" cy="118" rx="15" ry="11" fill="#2a2d33"/><circle cx="15" cy="107" r="5" fill="#2a2d33"/><circle cx="25" cy="104" r="5" fill="#2a2d33"/><circle cx="35" cy="106" r="5" fill="#2a2d33"/><ellipse cx="174" cy="118" rx="15" ry="11" fill="#2a2d33"/><circle cx="165" cy="106" r="5" fill="#2a2d33"/><circle cx="175" cy="104" r="5" fill="#2a2d33"/><circle cx="185" cy="107" r="5" fill="#2a2d33"/></svg>
+          <svg data-mood="down" hidden viewBox="0 0 200 200" role="img" aria-label="Badger giving a thumbs down"><circle cx="58" cy="52" r="16" fill="#2a2d33"/><circle cx="58" cy="52" r="8" fill="#c9c2b6"/><circle cx="142" cy="52" r="16" fill="#2a2d33"/><circle cx="142" cy="52" r="8" fill="#c9c2b6"/><ellipse cx="100" cy="102" rx="62" ry="56" fill="#ece8df" stroke="#2a2d33" stroke-width="3"/><path d="M66 48 C56 72 56 100 66 126 C72 134 84 130 84 118 C82 98 82 72 84 50 C80 44 70 44 66 48 Z" fill="#2a2d33"/><path d="M134 48 C144 72 144 100 134 126 C128 134 116 130 116 118 C118 98 118 72 116 50 C120 44 130 44 134 48 Z" fill="#2a2d33"/><circle cx="74" cy="100" r="6" fill="#fff"/><circle cx="74" cy="102" r="3" fill="#15181e"/><circle cx="126" cy="100" r="6" fill="#fff"/><circle cx="126" cy="102" r="3" fill="#15181e"/><path d="M66 92 L82 96 M134 92 L118 96" stroke="#2a2d33" stroke-width="5" stroke-linecap="round"/><ellipse cx="100" cy="132" rx="24" ry="18" fill="#f8f6f0"/><ellipse cx="100" cy="122" rx="9" ry="6" fill="#15181e"/><path d="M87 145 Q100 133 113 145" fill="none" stroke="#15181e" stroke-width="3" stroke-linecap="round"/><path d="M80 112 Q78 120 81 123 Q84 120 82 112 Z" fill="#7fb6e8"/><rect x="148" y="108" width="38" height="34" rx="11" fill="#2a2d33" stroke="#ece8df" stroke-width="2"/><path d="M156 117 H180 M156 125 H180 M156 133 H180" stroke="#5a606b" stroke-width="2" stroke-linecap="round"/><rect x="158" y="134" width="13" height="38" rx="6.5" fill="#2a2d33" stroke="#ece8df" stroke-width="2"/></svg>
+        </div>
+        <div class="result-body" aria-live="polite">
+          <span class="muted" id="result-repo">No repo selected</span>
+          <div class="grade-line"><span class="grade" id="result-grade" style="color: #4f5663">?</span><span id="result-score" class="muted"></span></div>
+          <span class="verdict" id="result-verdict">Scan a repo, or pick one from Recent scans.</span>
+          <div class="chips" id="result-chips"></div>
+          <img id="result-badge" alt="" hidden height="20" style="align-self: flex-start">
+          <div class="snippet" id="result-snippet" hidden>
+            <code id="snippet-text"></code>
+            <button class="btn" type="button" id="copy">Copy</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="grid" id="activity">
+      <section class="card" aria-labelledby="per-day-title">
+        <div class="top"><h2 id="per-day-title">Scans per day</h2>
+          <div class="legend"><span><i class="key" style="background: var(--blue)"></i>Complete</span><span><i class="key" style="background: var(--orange)"></i>Failed</span></div></div>
+        <div id="per-day"></div>
+        <span class="muted" style="font-size: 12px">Last 7 days, from the 100 newest scans</span>
+      </section>
+      <section class="card" aria-labelledby="duration-title">
+        <div class="top"><h2 id="duration-title">Scan time</h2><span class="muted" style="font-size: 12px">seconds, request to grade</span></div>
+        <div id="durations"></div>
+        <span class="muted" style="font-size: 12px">Last 12 complete scans, oldest to newest</span>
+      </section>
+      <section class="card" aria-labelledby="system-title">
+        <h2 id="system-title">System</h2>
+        <div>
+          <div class="sys-row"><span class="dot" id="sys-api-dot"></span><div><div class="name">API</div><div class="muted" style="font-size: 12px">GET /health</div></div><span class="val" id="sys-api">–</span></div>
+          <div class="sys-row"><span class="dot" id="sys-wait-dot"></span><div><div class="name">Waiting in queue</div><div class="muted" style="font-size: 12px">SQS scan-jobs</div></div><span class="val" id="sys-wait">–</span></div>
+          <div class="sys-row"><span class="dot" id="sys-flight-dot"></span><div><div class="name">Being scanned</div><div class="muted" style="font-size: 12px">Picked up by the worker</div></div><span class="val" id="sys-flight">–</span></div>
+          <div class="sys-row"><span class="dot" id="sys-last-dot"></span><div><div class="name">Last graded</div><div class="muted" style="font-size: 12px">Newest complete scan</div></div><span class="val" id="sys-last">–</span></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card table-card" id="recent" aria-labelledby="recent-title">
+      <div class="table-head"><h2 id="recent-title">Recent scans</h2><span class="muted" style="font-size: 12px" id="recent-note">Select a repo to see its result</span></div>
+      <div class="table-scroll">
+        <div class="table" role="table" aria-labelledby="recent-title">
+          <div class="tr th" role="row"><span role="columnheader">Repository</span><span role="columnheader">Grade</span><span role="columnheader">Score</span><span role="columnheader">High / Med / Low</span><span role="columnheader">JS files</span><span role="columnheader">Status</span><span role="columnheader">Requested</span></div>
+          <div id="rows" role="rowgroup"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  // API base: same origin by default (local dev, docker compose). On AWS the deploy sets
+  // window.BADGER_API to the load balancer's URL before this script runs (infra/product/web.tf).
+  const API = (window.BADGER_API || '').replace(/\/$/, '');
+  const POLL_MS = 2500;
+  const MAX_POLLS = 120; // ~5 minutes
+  const REFRESH_MS = 15000;
+  const TABLE_ROWS = 12;
+
+  const $ = (id) => document.getElementById(id);
+  // All text from the API goes in through textContent, never innerHTML.
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+
+  // Grade -> colours, badger mood and verdict. A/B thumbs up, C and N/A shrug, D/F thumbs down.
+  const TONE = {
+    A: { fg: '#1f7a45', bg: '#e6f4ea', mood: 'up', verdict: 'Looking good. Thumbs up from the badger.' },
+    B: { fg: '#3d7a1c', bg: '#eef6e4', mood: 'up', verdict: 'Solid, with a few things to tidy up.' },
+    C: { fg: '#7a5800', bg: '#fdf3d6', mood: 'shrug', verdict: 'Middle of the road. Worth a closer look.' },
+    D: { fg: '#a84a00', bg: '#fde9d9', mood: 'down', verdict: 'Several risky patterns. Fix the high ones first.' },
+    F: { fg: '#a51f1f', bg: '#fde8e8', mood: 'down', verdict: 'Thumbs down. High-severity findings need fixing.' },
+    'N/A': { fg: '#4f5663', bg: '#eef1f5', mood: 'shrug', verdict: 'No JavaScript or TypeScript files to grade.' },
+  };
+  const STATUS = {
+    queued: { bg: '#eef1f5', fg: '#3b414b', label: 'Queued' },
+    running: { bg: '#e8effc', fg: '#1e4496', label: 'Scanning' },
+    complete: { bg: '#e6f4ea', fg: '#1e6b3a', label: 'Complete' },
+    failed: { bg: '#fde8e8', fg: '#9b1c1c', label: 'Failed' },
+  };
+
+  let recent = [];
+  let selectedId = null;
+  let polling = null;
+
+  const getJson = async (path, options) => {
+    const response = await fetch(`${API}${path}`, options);
+    let body = {};
+    try { body = await response.json(); } catch { /* not JSON */ }
+    if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
+    return body;
+  };
+
+  const ago = (iso) => {
+    if (!iso) return '–';
+    const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+    if (s < 45) return 'just now';
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} hr ago`;
+    return `${Math.round(s / 86400)} d ago`;
+  };
+  const seconds = (scan) => (Date.parse(scan.completedAt) - Date.parse(scan.requestedAt)) / 1000;
+  const stopPolling = () => { clearTimeout(polling); polling = null; };
+
+  // ---------- Result card ----------
+
+  const setMood = (mood) => {
+    // SVG elements have no .hidden property, so set the attribute itself.
+    document.querySelectorAll('.mascot svg').forEach((svg) => svg.toggleAttribute('hidden', svg.dataset.mood !== mood));
+  };
+
+  const showScan = (scan) => {
+    selectedId = scan?.scanId ?? null;
+    renderRows();
+    if (!scan) return;
+    $('result-repo').textContent = scan.repo;
+    const chips = $('result-chips');
+    chips.replaceChildren();
+
+    if (scan.status === 'complete') {
+      const tone = TONE[scan.grade] ?? TONE['N/A'];
+      setMood(tone.mood);
+      $('result-grade').textContent = scan.grade;
+      $('result-grade').style.color = tone.fg;
+      $('result-score').textContent = typeof scan.score === 'number' ? `score ${scan.score} / 100` : 'no score';
+      $('result-verdict').textContent = tone.verdict;
+      $('result-verdict').style.color = tone.fg;
+      const c = scan.counts ?? { high: 0, medium: 0, low: 0 };
+      chips.append(
+        el('span', { className: 'chip', textContent: `${c.high} high`, style: 'background: var(--red-tint); color: var(--red)' }),
+        el('span', { className: 'chip', textContent: `${c.medium} medium`, style: 'background: var(--amber-tint); color: var(--amber)' }),
+        el('span', { className: 'chip', textContent: `${c.low} low` }),
+        el('span', { className: 'chip', textContent: `${scan.jsFilesScanned ?? 0} JS files` }),
       );
-    };
+      if (scan.completedAt) chips.append(el('span', { className: 'chip', textContent: `${seconds(scan).toFixed(1)} s` }));
+    } else {
+      setMood('shrug');
+      const failed = scan.status === 'failed';
+      $('result-grade').textContent = failed ? '!' : '…';
+      $('result-grade').style.color = failed ? '#a51f1f' : '#4f5663';
+      $('result-score').textContent = STATUS[scan.status]?.label ?? scan.status;
+      $('result-verdict').textContent = failed ? (scan.error || 'The scan failed. Try again.') : 'Scanning. The badger is reading the code.';
+      $('result-verdict').style.color = failed ? '#a51f1f' : '#4f5663';
+    }
 
-    const poll = async (repo, attempt = 0) => {
-      try {
-        const scan = await getJson(`${API}/grade/${repo}`);
-        if (scan.status === 'complete') return showComplete(scan);
-        if (scan.status === 'failed') return showError(`Scan failed: ${scan.error || 'unknown error'}`);
-        if (attempt >= MAX_POLLS) return showError('Still scanning after 5 minutes. Check back later.');
-        show(el('p', { className: 'muted', textContent: `Scanning ${repo}... (${scan.status})` }));
-        setTimeout(() => poll(repo, attempt + 1), POLL_MS);
-      } catch (error) {
-        showError(`Could not check scan status: ${error.message}`);
-      }
-    };
+    const badgeUrl = new URL(`${API}/badge/${scan.repo}`, location.href).href;
+    const badge = $('result-badge');
+    // The badge is cached for 5 minutes; vary the URL by scan and status so this view is always current.
+    badge.src = `${badgeUrl}?v=${encodeURIComponent(`${scan.scanId}-${scan.status}`)}`;
+    badge.alt = `Badger security badge for ${scan.repo}`;
+    badge.hidden = false;
+    $('snippet-text').textContent = `[![security](${badgeUrl})](https://github.com/${scan.repo})`;
+    $('result-snippet').hidden = false;
+    $('copy').textContent = 'Copy';
+  };
 
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      button.disabled = true;
-      try {
-        const scan = await getJson(`${API}/scan/repo`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ repoUrl: document.getElementById('repo-url').value }),
-        });
-        show(el('p', { className: 'muted', textContent: `Queued ${scan.repo}...` }));
-        await poll(scan.repo);
-      } catch (error) {
-        showError(error.message === 'Failed to fetch' ? 'Could not reach the Badger API.' : error.message);
-      } finally {
-        button.disabled = false;
-      }
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('snippet-text').textContent); $('copy').textContent = 'Copied'; }
+    catch { $('copy').textContent = 'Select and copy'; }
+  });
+
+  // ---------- Scan flow ----------
+
+  const setStages = (status) => {
+    const order = ['queued', 'running', 'complete'];
+    const at = order.indexOf(status === 'failed' ? 'running' : status);
+    document.querySelectorAll('.stage').forEach((node, i) => {
+      node.classList.toggle('done', status === 'complete' || (at > i));
+      node.classList.toggle('now', at === i && status !== 'complete' && status !== 'failed');
+      node.classList.toggle('bad', status === 'failed' && i === at);
     });
-  </script>
+  };
+
+  const setMessage = (text, isError = false) => {
+    $('message').textContent = text;
+    $('message').classList.toggle('error', isError);
+  };
+
+  const poll = async (repo, attempt = 0) => {
+    try {
+      const scan = await getJson(`/grade/${repo}`);
+      setStages(scan.status);
+      showScan(scan);
+      if (scan.status === 'complete') { stopPolling(); setMessage(`Graded ${repo}: ${scan.grade}.`); refresh(); return; }
+      if (scan.status === 'failed') { stopPolling(); setMessage(scan.error || 'The scan failed.', true); refresh(); return; }
+      if (attempt >= MAX_POLLS) { stopPolling(); setMessage('Still scanning after 5 minutes. Check Recent scans later.', true); return; }
+      setMessage(scan.status === 'running' ? `Scanning ${repo}…` : `Queued ${repo}. Waiting for the worker…`);
+      polling = setTimeout(() => poll(repo, attempt + 1), POLL_MS);
+    } catch (error) {
+      stopPolling();
+      setMessage(`Could not check the scan: ${error.message}`, true);
+    }
+  };
+
+  $('scan-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    stopPolling();
+    const button = $('scan-button');
+    button.disabled = true;
+    setStages(null);
+    setMessage('Submitting…');
+    try {
+      const scan = await getJson('/scan/repo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repoUrl: $('repo-url').value.trim() }),
+      });
+      setStages('queued');
+      showScan(scan);
+      refresh();
+      await poll(scan.repo);
+    } catch (error) {
+      setMessage(error.message === 'Failed to fetch' ? 'Could not reach the Badger API.' : error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  // ---------- Dashboard ----------
+
+  const barChart = (target, columns, emptyText) => {
+    const box = $(target);
+    if (!columns.length || columns.every((c) => c.total === 0)) {
+      box.replaceChildren(el('div', { className: 'empty-chart', textContent: emptyText }));
+      return;
+    }
+    const max = Math.max(...columns.map((c) => c.total), 1);
+    const bars = el('div', { className: 'bars', role: 'img', ariaLabel: columns.map((c) => c.title).join('; ') });
+    const labels = el('div', { className: 'bar-labels', ariaHidden: 'true' });
+    for (const c of columns) {
+      const stack = el('div', { className: 'bar-stack' });
+      for (const part of c.parts) {
+        if (part.value > 0) stack.append(el('div', { style: `height: ${Math.max(2, (part.value / max) * 150)}px; background: ${part.color}` }));
+      }
+      if (stack.firstChild) stack.firstChild.style.borderRadius = '4px 4px 0 0';
+      bars.append(el('div', { className: 'bar-col', title: c.title }, el('span', { className: 'bar-val', textContent: c.valueText }), stack));
+      labels.append(el('span', { textContent: c.label, title: c.title }));
+    }
+    box.replaceChildren(bars, labels);
+  };
+
+  const renderCharts = () => {
+    const days = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+      days.push({ start: d.getTime(), end: d.getTime() + 86400000, label: d.toLocaleDateString(undefined, { weekday: 'short' }), ok: 0, fail: 0 });
+    }
+    for (const s of recent) {
+      const t = Date.parse(s.requestedAt);
+      const day = days.find((d) => t >= d.start && t < d.end);
+      if (day && s.status === 'complete') day.ok += 1;
+      if (day && s.status === 'failed') day.fail += 1;
+    }
+    barChart('per-day', days.map((d) => ({
+      label: d.label, total: d.ok + d.fail, valueText: String(d.ok + d.fail),
+      title: `${d.label}: ${d.ok} complete, ${d.fail} failed`,
+      parts: [{ value: d.fail, color: 'var(--orange)' }, { value: d.ok, color: 'var(--blue)' }],
+    })), 'No scans in the last 7 days yet');
+
+    const done = recent.filter((s) => s.status === 'complete' && s.completedAt).slice(0, 12).reverse();
+    barChart('durations', done.map((s) => {
+      const secs = seconds(s);
+      return {
+        label: s.repo.split('/')[1], total: secs, valueText: secs.toFixed(1),
+        title: `${s.repo}: ${secs.toFixed(1)} seconds`, parts: [{ value: secs, color: 'var(--blue)' }],
+      };
+    }), 'Scan times appear once scans complete');
+  };
+
+  const renderKpis = () => {
+    $('kpi-scans').textContent = recent.length;
+    $('kpi-scans-label').textContent = recent.length >= 100 ? 'Last 100 scans' : 'Recent scans';
+    const repos = new Set(recent.map((s) => s.repo)).size;
+    $('kpi-scans-note').textContent = `${repos} ${repos === 1 ? 'repo' : 'repos'}`;
+
+    const scored = recent.filter((s) => s.status === 'complete' && typeof s.score === 'number');
+    const avg = scored.length ? Math.round(scored.reduce((sum, s) => sum + s.score, 0) / scored.length) : null;
+    $('kpi-score').textContent = avg ?? '–';
+    // Same thresholds as grading/grade.js.
+    const g = avg === null ? null : avg >= 90 ? 'A' : avg >= 80 ? 'B' : avg >= 70 ? 'C' : avg >= 60 ? 'D' : 'F';
+    const tag = $('kpi-score-tag');
+    tag.textContent = g ?? 'no scores yet';
+    tag.style.background = g ? TONE[g].bg : 'var(--grey-tint)';
+    tag.style.color = g ? TONE[g].fg : '#3b414b';
+
+    const failed = recent.filter((s) => s.status === 'failed').length;
+    $('kpi-failed').textContent = failed;
+    const ftag = $('kpi-failed-tag');
+    ftag.textContent = recent.length ? `${Math.round((failed / recent.length) * 100)}%` : '–';
+    ftag.style.background = failed ? 'var(--red-tint)' : 'var(--green-tint)';
+    ftag.style.color = failed ? 'var(--red)' : 'var(--green)';
+
+    const last = recent.find((s) => s.status === 'complete');
+    setSys('sys-last', last ? ago(last.completedAt) : 'none yet', last ? '#1f8a4c' : '#9aa3b2');
+  };
+
+  const renderRows = () => {
+    const rows = $('rows');
+    if (!recent.length) {
+      rows.replaceChildren(el('div', { className: 'table-empty', textContent: 'No scans yet. Scan a repo to get started.' }));
+      return;
+    }
+    rows.replaceChildren(...recent.slice(0, TABLE_ROWS).map((s) => {
+      const tone = s.status === 'complete' ? (TONE[s.grade] ?? TONE['N/A']) : null;
+      const st = STATUS[s.status] ?? STATUS.queued;
+      const c = s.counts;
+      const pick = el('button', { type: 'button', className: 'repo-btn', textContent: s.repo });
+      pick.addEventListener('click', () => { stopPolling(); setStages(s.status); showScan(s); });
+      return el('div', { className: `tr${s.scanId === selectedId ? ' selected' : ''}`, role: 'row' },
+        el('span', { role: 'cell' }, pick),
+        el('span', { role: 'cell' }, el('span', {
+          className: 'gpill', textContent: tone ? s.grade : '–',
+          style: tone ? `background: ${tone.bg}; color: ${tone.fg}` : 'background: var(--grey-tint); color: #4f5663',
+        })),
+        el('span', { role: 'cell', textContent: typeof s.score === 'number' ? s.score : '–' }),
+        el('span', { role: 'cell', textContent: c ? `${c.high} / ${c.medium} / ${c.low}` : '–' }),
+        el('span', { role: 'cell', textContent: s.jsFilesScanned ?? '–' }),
+        el('span', { role: 'cell' }, el('span', { className: 'pill', textContent: st.label, style: `background: ${st.bg}; color: ${st.fg}` })),
+        el('span', { role: 'cell', className: 'muted', textContent: ago(s.requestedAt), title: s.requestedAt }),
+      );
+    }));
+    $('recent-note').textContent = recent.length > TABLE_ROWS ? `Newest ${TABLE_ROWS} of ${recent.length}` : 'Select a repo to see its result';
+  };
+
+  const setSys = (id, text, color) => { $(id).textContent = text; $(`${id}-dot`).style.background = color; };
+
+  const refreshStatus = async () => {
+    const pill = $('api-pill');
+    const started = performance.now();
+    try {
+      const health = await getJson('/health');
+      const ms = Math.round(performance.now() - started);
+      setSys('sys-api', `${health.status === 'healthy' ? 'Healthy' : health.status} · ${ms} ms`, '#1f8a4c');
+      pill.textContent = `API connected · ${API ? new URL(API).host : location.host}`;
+      pill.style.background = 'var(--green-tint)'; pill.style.color = 'var(--green)';
+    } catch {
+      setSys('sys-api', 'Unreachable', '#c62828');
+      pill.textContent = 'API unreachable';
+      pill.style.background = 'var(--red-tint)'; pill.style.color = 'var(--red)';
+    }
+    try {
+      const { queue } = await getJson('/status');
+      if (!queue) throw new Error('no queue stats');
+      $('kpi-queue').textContent = queue.waiting;
+      $('kpi-queue-note').textContent = `${queue.inFlight} being scanned now`;
+      setSys('sys-wait', String(queue.waiting), queue.waiting > 10 ? '#e8730c' : '#1f8a4c');
+      setSys('sys-flight', String(queue.inFlight), queue.inFlight ? '#2f5fc4' : '#1f8a4c');
+    } catch {
+      $('kpi-queue').textContent = '–';
+      setSys('sys-wait', 'unknown', '#9aa3b2');
+      setSys('sys-flight', 'unknown', '#9aa3b2');
+    }
+  };
+
+  const refresh = async () => {
+    try {
+      recent = (await getJson('/scans/recent?limit=100')).scans;
+      renderKpis();
+      renderCharts();
+      const current = recent.find((s) => s.scanId === selectedId);
+      if (current && !polling) showScan(current);
+      else if (!selectedId && recent.length) showScan(recent.find((s) => s.status === 'complete') ?? recent[0]);
+      else renderRows();
+    } catch (error) {
+      $('rows').replaceChildren(el('div', { className: 'table-empty', textContent: `Could not load recent scans: ${error.message}` }));
+    }
+    refreshStatus();
+  };
+
+  $('refresh').addEventListener('click', refresh);
+  refresh();
+  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, REFRESH_MS);
+</script>
 </body>
 </html>

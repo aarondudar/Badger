@@ -2,11 +2,16 @@
 // Same interface as the in-memory versions in store.js, so routes don't change.
 // Table layout and record fields: docs/contracts.md "Scan record (DynamoDB)".
 import crypto from 'node:crypto';
-import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { SendMessageCommand } from '@aws-sdk/client-sqs';
+import { PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetQueueAttributesCommand, SendMessageCommand } from '@aws-sdk/client-sqs';
 
 const HISTORY_LIMIT = 20;
 const PAGE_SIZE = 25;
+// Every scan record carries feed = FEED, so the RECENT_INDEX (partition key feed,
+// sort key scanId) lists all repos' scans newest first in one query.
+export const FEED = 'all';
+export const RECENT_INDEX = 'recent';
+export const RECENT_MAX = 100;
 
 export const createDynamoStore = ({ ddb, tableName }) => {
   if (!tableName) throw new Error('TABLE_NAME is required');
@@ -29,6 +34,7 @@ export const createDynamoStore = ({ ddb, tableName }) => {
         scanId: `${requestedAt}_${crypto.randomBytes(3).toString('hex')}`,
         status: 'queued',
         requestedAt,
+        feed: FEED,
       };
       await ddb.send(new PutCommand({
         TableName: tableName,
@@ -63,6 +69,35 @@ export const createDynamoStore = ({ ddb, tableName }) => {
     async getHistory(repo) {
       const { Items = [] } = await query(repo, { params: { Limit: HISTORY_LIMIT } });
       return Items;
+    },
+
+    // Newest scans across all repos (GET /scans/recent), from the RECENT_INDEX.
+    async listRecent(limit = 20) {
+      const Limit = Math.min(Math.max(1, limit), RECENT_MAX);
+      try {
+        const { Items = [] } = await ddb.send(new QueryCommand({
+          TableName: tableName,
+          IndexName: RECENT_INDEX,
+          KeyConditionExpression: '#feed = :feed',
+          ExpressionAttributeNames: { '#feed': 'feed' },
+          ExpressionAttributeValues: { ':feed': FEED },
+          ScanIndexForward: false,
+          Limit,
+        }));
+        return Items;
+      } catch (error) {
+        // A table created before the index existed (an old local emulator volume).
+        // Fall back to a full scan so the page still works; fine at demo size.
+        if (error.name !== 'ValidationException' && error.name !== 'ResourceNotFoundException') throw error;
+        const items = [];
+        let ExclusiveStartKey;
+        do {
+          const page = await ddb.send(new ScanCommand({ TableName: tableName, ExclusiveStartKey }));
+          items.push(...(page.Items ?? []));
+          ExclusiveStartKey = page.LastEvaluatedKey;
+        } while (ExclusiveStartKey && items.length < 1000);
+        return items.sort((a, b) => b.scanId.localeCompare(a.scanId)).slice(0, Limit);
+      }
     },
 
     // Used by the worker (running -> complete | failed) and by the API when queueing fails.
@@ -101,6 +136,17 @@ export const createSqsQueue = ({ sqs, queueUrl }) => {
   return {
     async send(message) {
       await sqs.send(new SendMessageCommand({ QueueUrl: queueUrl, MessageBody: JSON.stringify(message) }));
+    },
+    // Jobs waiting to be picked up, and jobs a worker is processing now (GET /status).
+    async stats() {
+      const { Attributes = {} } = await sqs.send(new GetQueueAttributesCommand({
+        QueueUrl: queueUrl,
+        AttributeNames: ['ApproximateNumberOfMessages', 'ApproximateNumberOfMessagesNotVisible'],
+      }));
+      return {
+        waiting: Number(Attributes.ApproximateNumberOfMessages ?? 0),
+        inFlight: Number(Attributes.ApproximateNumberOfMessagesNotVisible ?? 0),
+      };
     },
   };
 };

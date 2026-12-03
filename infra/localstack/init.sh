@@ -33,12 +33,24 @@ REDRIVE="{\\\"deadLetterTargetArn\\\":\\\"$DLQ_ARN\\\",\\\"maxReceiveCount\\\":\
 aws_local sqs set-queue-attributes --queue-url "$MAIN_URL" \
   --attributes "{\"VisibilityTimeout\":\"$QUEUE_VISIBILITY_TIMEOUT\",\"RedrivePolicy\":\"$REDRIVE\"}"
 
-aws_local dynamodb describe-table --table-name "$TABLE_NAME" > /dev/null 2>&1 ||
+# Scans table, with the "recent" index (all repos, newest first) behind GET /scans/recent.
+RECENT_INDEX_KEYS='"KeySchema":[{"AttributeName":"feed","KeyType":"HASH"},{"AttributeName":"scanId","KeyType":"RANGE"}],"Projection":{"ProjectionType":"ALL"}'
+if ! aws_local dynamodb describe-table --table-name "$TABLE_NAME" > /dev/null 2>&1; then
   aws_local dynamodb create-table \
     --table-name "$TABLE_NAME" \
-    --attribute-definitions AttributeName=repo,AttributeType=S AttributeName=scanId,AttributeType=S \
+    --attribute-definitions AttributeName=repo,AttributeType=S AttributeName=scanId,AttributeType=S AttributeName=feed,AttributeType=S \
     --key-schema AttributeName=repo,KeyType=HASH AttributeName=scanId,KeyType=RANGE \
+    --global-secondary-indexes "[{\"IndexName\":\"recent\",$RECENT_INDEX_KEYS}]" \
     --billing-mode PAY_PER_REQUEST > /dev/null
+elif ! aws_local dynamodb describe-table --table-name "$TABLE_NAME" \
+    --query "Table.GlobalSecondaryIndexes[].IndexName" --output text | grep -qw recent; then
+  # A table from before the index existed (persisted emulator state): add it. Best effort:
+  # if the emulator can't, GET /scans/recent falls back to scanning the table.
+  aws_local dynamodb update-table --table-name "$TABLE_NAME" \
+    --attribute-definitions AttributeName=feed,AttributeType=S AttributeName=scanId,AttributeType=S \
+    --global-secondary-index-updates "[{\"Create\":{\"IndexName\":\"recent\",$RECENT_INDEX_KEYS}}]" \
+    > /dev/null || echo "init.sh: could not add the recent index; GET /scans/recent will scan the table"
+fi
 
 aws_local s3api head-bucket --bucket "$BUCKET_NAME" > /dev/null 2>&1 ||
   aws_local s3api create-bucket --bucket "$BUCKET_NAME" > /dev/null

@@ -34,6 +34,20 @@ resource "aws_dynamodb_table" "scans" {
     name = "scanId"
     type = "S"
   }
+  attribute {
+    name = "feed"
+    type = "S"
+  }
+
+  # Every scan carries feed = "all", so this index lists all repos' scans newest first
+  # in one query (GET /scans/recent). One partition is fine at course scale; split it
+  # by day (feed = "2026-12-03") if traffic ever makes it hot.
+  global_secondary_index {
+    name            = "recent"
+    hash_key        = "feed"
+    range_key       = "scanId"
+    projection_type = "ALL"
+  }
 }
 
 # Full reports. deploy.sh creates the bucket itself: after creating a bucket, Terraform's

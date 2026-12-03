@@ -15,6 +15,7 @@ export const createMemoryStore = () => {
         scanId: `${requestedAt}_${crypto.randomBytes(3).toString('hex')}`,
         status: 'queued',
         requestedAt,
+        feed: 'all',
       };
       scans.set(`${repo}:${scan.scanId}`, scan);
       return scan;
@@ -37,6 +38,12 @@ export const createMemoryStore = () => {
     async getHistory(repo) {
       return newestFirst(repo).slice(0, 20);
     },
+    // Newest scans across all repos (GET /scans/recent).
+    async listRecent(limit = 20) {
+      return [...scans.values()]
+        .sort((a, b) => b.scanId.localeCompare(a.scanId))
+        .slice(0, Math.min(Math.max(1, limit), 100));
+    },
   };
 };
 
@@ -46,6 +53,10 @@ export const createMemoryQueue = () => {
     messages,
     async send(message) {
       messages.push(message);
+    },
+    // Nothing consumes the in-memory queue, so every message counts as waiting.
+    async stats() {
+      return { waiting: messages.length, inFlight: 0 };
     },
   };
 };
