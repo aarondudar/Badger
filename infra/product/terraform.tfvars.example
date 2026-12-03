@@ -1,14 +1,8 @@
-# Copy to terraform.tfvars (git-ignored) and fill in.
+# Copy to terraform.tfvars (git-ignored). Everything here is optional.
 # deploy.sh passes `image` itself; don't set it here.
-
-# Data layer (from the Infrastructure and data role, or created by hand in Learner Lab)
-table_name          = "scans"
-queue_url           = "https://sqs.us-east-1.amazonaws.com/<account id>/scan-jobs"
-reports_bucket_name = "<reports bucket name>"
 
 # Optional
 # api_task_count      = 1
-# alb_cloudfront_only = true   # false lets you curl the ALB directly while debugging
 
 # Shared infrastructure: leave commented out to use interim resources in the default VPC.
 # Once the shared stack exists, set these to its outputs and re-run deploy.sh.

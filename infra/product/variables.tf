@@ -5,23 +5,21 @@ variable "image" {
   type        = string
 }
 
-# Data layer (Infrastructure and data role). Names only: this stack never creates or changes them.
-variable "table_name" {
-  description = "DynamoDB scans table (docs/contracts.md, Scan record)."
-  type        = string
-}
-
-variable "queue_url" {
-  description = "SQS scan-jobs queue URL."
-  type        = string
-}
-
-variable "reports_bucket_name" {
-  description = "S3 bucket for full scan reports. The API doesn't use it, but aws/clients.js requires BUCKET_NAME at startup."
-  type        = string
-}
-
 # ---------- Optional ----------
+
+# Queue behavior (data.tf). The worker doesn't override the visibility timeout on receive,
+# so this is the single source of truth (QUEUE_VISIBILITY_TIMEOUT in .env locally).
+variable "queue_visibility_timeout" {
+  description = "Seconds a received job stays hidden; must exceed clone timeout + scan time."
+  type        = number
+  default     = 300
+}
+
+variable "max_receive_count" {
+  description = "Receives without a delete before a job moves to the dead-letter queue."
+  type        = number
+  default     = 3
+}
 
 variable "region" {
   description = "AWS region. Learner Lab is us-east-1."
@@ -39,18 +37,6 @@ variable "lab_role_name" {
   description = "IAM role for ECS tasks. Learner Lab can't create roles, so both the task role and the execution role are LabRole."
   type        = string
   default     = "LabRole"
-}
-
-variable "web_bucket_name" {
-  description = "Bucket for the web page. Null = badger-web-<account id>, which is globally unique."
-  type        = string
-  default     = null
-}
-
-variable "alb_cloudfront_only" {
-  description = "Only accept load balancer traffic from CloudFront, so every request goes through the HTTPS site. Set false to curl the ALB directly while debugging."
-  type        = bool
-  default     = true
 }
 
 # ---------- Shared infrastructure (Infrastructure and data role) ----------

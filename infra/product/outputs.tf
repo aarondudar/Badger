@@ -1,15 +1,20 @@
 output "site_url" {
-  description = "Public HTTPS address: the web page, and the API under /scan, /grade and /badge."
-  value       = "https://${aws_cloudfront_distribution.web.domain_name}"
+  description = "The web page (S3 website endpoint, HTTP)."
+  value       = local.web_origin
+}
+
+output "api_url" {
+  description = "The API on the load balancer (HTTP): /scan, /grade, /badge, /health."
+  value       = local.api_url
 }
 
 output "badge_url_example" {
   description = "Badge URL pattern for READMEs."
-  value       = "https://${aws_cloudfront_distribution.web.domain_name}/badge/<owner>/<repo>"
+  value       = "${local.api_url}/badge/<owner>/<repo>"
 }
 
 output "alb_dns_name" {
-  description = "Load balancer address (CloudFront's API origin). Only reachable directly when alb_cloudfront_only = false."
+  description = "Load balancer address."
   value       = aws_lb.api.dns_name
 }
 
@@ -26,5 +31,21 @@ output "api_log_group" {
 }
 
 output "web_bucket" {
-  value = aws_s3_bucket.web.bucket
+  value = local.web_bucket
+}
+
+output "table_name" {
+  value = aws_dynamodb_table.scans.name
+}
+
+output "queue_url" {
+  value = aws_sqs_queue.jobs.url
+}
+
+output "dlq_url" {
+  value = aws_sqs_queue.dlq.url
+}
+
+output "reports_bucket" {
+  value = local.reports_bucket
 }

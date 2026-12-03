@@ -1,142 +1,63 @@
-# Product layer, part 2: the web page on S3, served by CloudFront.
+# Product layer, part 2: the web page on S3 static website hosting.
 #
-# CloudFront is the one public HTTPS address for everything: "/" serves the page from S3,
-# and the API paths are forwarded to the load balancer. Because the page and the API share
-# one origin, the browser makes no cross-origin or mixed-content (HTTPS page -> HTTP API)
-# requests, and the page needs no API base URL. This settles the architecture's open item
-# on public API exposure without a certificate, which Learner Lab can't issue.
+# Decision 0003 planned CloudFront in front of the page and the API, but the Learner Lab
+# role is denied every CloudFront action (even cloudfront:ListCachePolicies). This is the
+# fallback that decision names: the page is served over HTTP from the S3 website endpoint
+# and calls the API on the load balancer directly (also HTTP, so no mixed content).
+# The API allows the website's origin via ALLOWED_ORIGINS (api.tf).
 
-resource "aws_s3_bucket" "web" {
-  bucket        = local.web_bucket
-  force_destroy = true # only holds the built page; lets `terraform destroy` empty it
+# deploy.sh creates the bucket itself (see data.tf for why).
+
+resource "aws_s3_bucket_website_configuration" "web" {
+  bucket = local.web_bucket
+  index_document {
+    suffix = "index.html"
+  }
 }
 
+# Website endpoints only serve public objects, so this bucket (and only this one) is public.
 resource "aws_s3_bucket_public_access_block" "web" {
-  bucket                  = aws_s3_bucket.web.id
+  bucket                  = local.web_bucket
   block_public_acls       = true
-  block_public_policy     = true
   ignore_public_acls      = true
-  restrict_public_buckets = true
+  block_public_policy     = false
+  restrict_public_buckets = false
 }
 
-resource "aws_s3_object" "index" {
-  bucket        = aws_s3_bucket.web.id
-  key           = "index.html"
-  source        = "${path.module}/../../frontend/index.html"
-  etag          = filemd5("${path.module}/../../frontend/index.html")
-  content_type  = "text/html; charset=utf-8"
-  cache_control = "no-cache" # a new page shows up right after deploy
-}
-
-resource "aws_cloudfront_origin_access_control" "web" {
-  name                              = "badger-web"
-  origin_access_control_origin_type = "s3"
-  signing_behavior                  = "always"
-  signing_protocol                  = "sigv4"
-}
-
-# Only this distribution may read the bucket.
 resource "aws_s3_bucket_policy" "web" {
-  bucket = aws_s3_bucket.web.id
-
+  bucket = local.web_bucket
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Sid       = "CloudFrontReadsPage"
+      Sid       = "PublicReadPage"
       Effect    = "Allow"
-      Principal = { Service = "cloudfront.amazonaws.com" }
+      Principal = "*"
       Action    = "s3:GetObject"
-      Resource  = "${aws_s3_bucket.web.arn}/*"
-      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.web.arn } }
+      Resource  = "arn:aws:s3:::${local.web_bucket}/*"
     }]
   })
 
   depends_on = [aws_s3_bucket_public_access_block.web]
 }
 
-# AWS-managed policies, looked up by name rather than hard-coded IDs.
-data "aws_cloudfront_cache_policy" "optimized" {
-  name = "Managed-CachingOptimized"
-}
-
-data "aws_cloudfront_cache_policy" "disabled" {
-  name = "Managed-CachingDisabled"
-}
-
-data "aws_cloudfront_cache_policy" "origin_headers" {
-  name = "Managed-UseOriginCacheControlHeaders"
-}
-
-data "aws_cloudfront_origin_request_policy" "all_viewer" {
-  name = "Managed-AllViewerExceptHostHeader"
-}
-
 locals {
-  # Every API route in docs/contracts.md, plus the health check.
-  # /badge/* keeps the API's Cache-Control (max-age=300); the rest are never cached.
-  api_paths = {
-    "/scan/*"  = data.aws_cloudfront_cache_policy.disabled.id
-    "/grade/*" = data.aws_cloudfront_cache_policy.disabled.id
-    "/badge/*" = data.aws_cloudfront_cache_policy.origin_headers.id
-    "/health"  = data.aws_cloudfront_cache_policy.disabled.id
-  }
+  web_origin = "http://${aws_s3_bucket_website_configuration.web.website_endpoint}"
+  api_url    = "http://${aws_lb.api.dns_name}"
+
+  # frontend/index.html calls the same origin unless window.BADGER_API is set first,
+  # so inject the load balancer URL ahead of the page's own script.
+  index_html = replace(
+    file("${path.module}/../../frontend/index.html"),
+    "<head>",
+    "<head>\n  <script>window.BADGER_API = '${local.api_url}';</script>",
+  )
 }
 
-resource "aws_cloudfront_distribution" "web" {
-  enabled             = true
-  comment             = "Badger: web page (S3) + API (ALB)"
-  default_root_object = "index.html"
-  price_class         = "PriceClass_100"
-
-  origin {
-    origin_id                = "web"
-    domain_name              = aws_s3_bucket.web.bucket_regional_domain_name
-    origin_access_control_id = aws_cloudfront_origin_access_control.web.id
-  }
-
-  origin {
-    origin_id   = "api"
-    domain_name = aws_lb.api.dns_name
-
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "http-only" # no certificate on the ALB in Learner Lab
-      origin_ssl_protocols   = ["TLSv1.2"]
-    }
-  }
-
-  default_cache_behavior {
-    target_origin_id       = "web"
-    viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    cache_policy_id        = data.aws_cloudfront_cache_policy.optimized.id
-    compress               = true
-  }
-
-  dynamic "ordered_cache_behavior" {
-    for_each = local.api_paths
-
-    content {
-      path_pattern             = ordered_cache_behavior.key
-      target_origin_id         = "api"
-      viewer_protocol_policy   = "redirect-to-https"
-      allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
-      cached_methods           = ["GET", "HEAD"]
-      cache_policy_id          = ordered_cache_behavior.value
-      origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer.id
-      compress                 = true
-    }
-  }
-
-  restrictions {
-    geo_restriction {
-      restriction_type = "none"
-    }
-  }
-
-  viewer_certificate {
-    cloudfront_default_certificate = true
-  }
+resource "aws_s3_object" "index" {
+  bucket        = local.web_bucket
+  key           = "index.html"
+  content       = local.index_html
+  etag          = md5(local.index_html)
+  content_type  = "text/html; charset=utf-8"
+  cache_control = "no-cache" # a new page shows up right after deploy
 }

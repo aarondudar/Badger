@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the backend image, pushes it to ECR, and applies the product stack
-# (API on ECS behind an ALB, web page on S3 + CloudFront).
+# (data layer, API and worker on ECS behind an ALB, web page on S3).
 #
 # Usage, from anywhere in the repo, with Learner Lab credentials in ~/.aws/credentials:
 #   infra/product/deploy.sh              # build, push, plan, then apply after you confirm
@@ -36,6 +36,16 @@ if ! aws ecr describe-repositories --region "$REGION" --repository-names "$REPO_
   aws ecr create-repository --region "$REGION" --repository-name "$REPO_NAME" >/dev/null
 fi
 
+# The buckets are created here, not in Terraform: the Learner Lab service control policy denies
+# s3:GetBucketObjectLockConfiguration, which Terraform's aws_s3_bucket reads after every create.
+# Terraform still manages their settings (data.tf, web.tf). Names must match shared.tf.
+for BUCKET in "badger-web-$ACCOUNT" "scan-reports-$ACCOUNT"; do
+  if ! aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
+    echo "==> Creating S3 bucket $BUCKET"
+    aws s3api create-bucket --region "$REGION" --bucket "$BUCKET" >/dev/null
+  fi
+done
+
 # Tag with the commit, so every deploy is a new task definition and ECS rolls it out.
 TAG="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo manual)"
 if [[ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]]; then
@@ -58,6 +68,7 @@ terraform -chdir="$STACK" apply -var "image=$IMAGE" -var "region=$REGION" "$@"
 CLUSTER="$(terraform -chdir="$STACK" output -raw ecs_cluster_name)"
 SERVICE="$(terraform -chdir="$STACK" output -raw ecs_service_name)"
 SITE="$(terraform -chdir="$STACK" output -raw site_url)"
+API="$(terraform -chdir="$STACK" output -raw api_url)"
 
 echo "==> Waiting for the API service to become stable (a few minutes)"
 aws ecs wait services-stable --region "$REGION" --cluster "$CLUSTER" --services "$SERVICE"
@@ -65,5 +76,5 @@ aws ecs wait services-stable --region "$REGION" --cluster "$CLUSTER" --services 
 echo
 echo "Deployed $IMAGE"
 echo "Site:   $SITE"
-echo "Health: $SITE/health"
-echo "A new CloudFront distribution can take 5-15 minutes before the site answers."
+echo "API:    $API"
+echo "Health: $API/health"

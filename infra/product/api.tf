@@ -67,11 +67,11 @@ resource "aws_ecs_task_definition" "api" {
     environment = [
       { name = "PORT", value = "3000" },
       { name = "AWS_REGION", value = var.region },
-      { name = "TABLE_NAME", value = var.table_name },
-      { name = "QUEUE_URL", value = var.queue_url },
-      { name = "BUCKET_NAME", value = var.reports_bucket_name },
-      # The page and the API share the CloudFront origin, so this is the only browser origin.
-      { name = "ALLOWED_ORIGINS", value = "https://${aws_cloudfront_distribution.web.domain_name}" },
+      { name = "TABLE_NAME", value = aws_dynamodb_table.scans.name },
+      { name = "QUEUE_URL", value = aws_sqs_queue.jobs.url },
+      { name = "BUCKET_NAME", value = local.reports_bucket },
+      # The page on the S3 website endpoint is the only browser origin (web.tf).
+      { name = "ALLOWED_ORIGINS", value = local.web_origin },
     ]
 
     logConfiguration = {

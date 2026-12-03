@@ -33,11 +33,6 @@ data "aws_subnets" "default" {
   }
 }
 
-# CloudFront's origin-facing IP ranges, so the ALB can refuse traffic that skips CloudFront.
-data "aws_ec2_managed_prefix_list" "cloudfront" {
-  name = "com.amazonaws.global.cloudfront.origin-facing"
-}
-
 locals {
   vpc_id     = var.vpc_id != null ? var.vpc_id : data.aws_vpc.default[0].id
   subnet_ids = var.public_subnet_ids != null ? var.public_subnet_ids : data.aws_subnets.default[0].ids
@@ -47,8 +42,10 @@ locals {
 
   cluster_name = var.ecs_cluster_name != null ? var.ecs_cluster_name : aws_ecs_cluster.interim[0].name
   log_group    = var.api_log_group_name != null ? var.api_log_group_name : aws_cloudwatch_log_group.api[0].name
-  web_bucket   = var.web_bucket_name != null ? var.web_bucket_name : "badger-web-${data.aws_caller_identity.current.account_id}"
-  lab_role_arn = data.aws_iam_role.lab.arn
+  # Must match the names deploy.sh creates.
+  web_bucket     = "badger-web-${data.aws_caller_identity.current.account_id}"
+  reports_bucket = "scan-reports-${data.aws_caller_identity.current.account_id}"
+  lab_role_arn   = data.aws_iam_role.lab.arn
 }
 
 # ---------- Interim security groups ----------
@@ -56,16 +53,15 @@ locals {
 resource "aws_security_group" "alb" {
   count       = var.alb_security_group_id == null ? 1 : 0
   name        = "badger-product-alb"
-  description = "Badger ALB: HTTP in (from CloudFront by default)"
+  description = "Badger ALB: HTTP in from the internet"
   vpc_id      = local.vpc_id
 
   ingress {
-    description     = "HTTP from CloudFront"
-    from_port       = 80
-    to_port         = 80
-    protocol        = "tcp"
-    prefix_list_ids = var.alb_cloudfront_only ? [data.aws_ec2_managed_prefix_list.cloudfront.id] : []
-    cidr_blocks     = var.alb_cloudfront_only ? [] : ["0.0.0.0/0"]
+    description = "HTTP from browsers and README badges (no CloudFront in Learner Lab, decision 0003)"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
   }
 
   egress {

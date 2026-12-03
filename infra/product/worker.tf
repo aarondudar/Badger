@@ -41,9 +41,9 @@ resource "aws_ecs_task_definition" "worker" {
 
     environment = [
       { name = "AWS_REGION", value = var.region },
-      { name = "TABLE_NAME", value = var.table_name },
-      { name = "QUEUE_URL", value = var.queue_url },
-      { name = "BUCKET_NAME", value = var.reports_bucket_name },
+      { name = "TABLE_NAME", value = aws_dynamodb_table.scans.name },
+      { name = "QUEUE_URL", value = aws_sqs_queue.jobs.url },
+      { name = "BUCKET_NAME", value = local.reports_bucket },
     ]
 
     logConfiguration = {
