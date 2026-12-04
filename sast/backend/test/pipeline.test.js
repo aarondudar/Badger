@@ -120,9 +120,10 @@ test('runJob completes a scan and saves the report', async () => {
 
     assert.equal(result.status, 'complete');
     assert.equal(result.grade, 'A');
-    assert.equal(result.score, 90);
+    assert.equal(result.score, 95);
     assert.equal(result.jsFilesScanned, 2);
     assert.deepEqual(result.counts, {
+        critical: 0,
         high: 1,
         medium: 0,
         low: 0,
