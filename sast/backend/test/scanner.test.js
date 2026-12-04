@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
+    scanCode,
     scanDirectory,
     scanDirectoryWithStats,
 } from '../scanner.js';
@@ -79,4 +80,34 @@ test('does not count minified JavaScript files', () => {
     } finally {
         fs.rmSync(tempDir, { recursive: true, force: true });
     }
+});
+
+
+test('does not flag ordinary words containing DES as weak cryptography', () => {
+    const code = `
+        describe('scanner tests', () => {});
+        const message = 'includes security checks';
+        const label = 'nodes';
+    `;
+
+    const findings = scanCode(code).filter(
+        finding => finding.id === 'WEAK_CRYPTO'
+    );
+
+    assert.equal(findings.length, 0);
+});
+
+test('detects actual weak encryption algorithm names', () => {
+    const code = `
+        const a = 'DES';
+        const b = 'RC4';
+        const c = 'RC2';
+        const d = 'Blowfish';
+    `;
+
+    const findings = scanCode(code).filter(
+        finding => finding.id === 'WEAK_CRYPTO'
+    );
+
+    assert.equal(findings.length, 4);
 });
