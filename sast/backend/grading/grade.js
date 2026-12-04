@@ -8,11 +8,15 @@ export const SEVERITY_WEIGHTS = Object.freeze({
 });
 
 /**
- * Calculates a security score from vulnerability counts.
- * Each vulnerability reduces the score according to its severity.
+ * Calculates a repository security score using weighted findings
+ * normalized by the number of JavaScript files scanned.
  */
-export const computeScore = (counts = {}) => {
-  const penalty = Object.entries(SEVERITY_WEIGHTS).reduce(
+export const computeScore = (counts = {}, filesScanned) => {
+  if (!Number.isInteger(filesScanned) || filesScanned <= 0) {
+    throw new TypeError('filesScanned must be a positive integer');
+  }
+
+  const weightedRisk = Object.entries(SEVERITY_WEIGHTS).reduce(
     (total, [severity, weight]) => {
       const count = counts[severity] ?? 0;
 
@@ -27,7 +31,7 @@ export const computeScore = (counts = {}) => {
     0
   );
 
-  return Math.max(0, 100 - penalty);
+  return Math.max(0, Math.round(100 - weightedRisk / filesScanned));
 };
 
 /**

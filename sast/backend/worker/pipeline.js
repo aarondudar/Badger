@@ -59,23 +59,24 @@ export const runJob = async (
 
     // Count findings by severity
     const counts = {
+      critical: 0,
       high: 0,
       medium: 0,
       low: 0,
     };
 
     for (const finding of findings) {
-      const severity = finding.severity.toLowerCase();
+      const severity = String(finding.severity ?? '').trim().toLowerCase();
 
       if (Object.hasOwn(counts, severity)) {
         counts[severity]++;
       }
     }
 
-    // Calculate the security score and letter grade
+    // Calculate the file-normalized security score and letter grade
     const score = filesScanned === 0
       ? null
-      : computeScore(counts);
+      : computeScore(counts, filesScanned);
 
     const grade = letterGrade(score);
 
