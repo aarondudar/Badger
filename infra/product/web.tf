@@ -61,3 +61,18 @@ resource "aws_s3_object" "index" {
   content_type  = "text/html; charset=utf-8"
   cache_control = "no-cache" # a new page shows up right after deploy
 }
+
+# The page's stylesheet and script, linked from index.html.
+resource "aws_s3_object" "assets" {
+  for_each = {
+    "styles.css" = "text/css; charset=utf-8"
+    "app.js"     = "text/javascript; charset=utf-8"
+  }
+
+  bucket        = local.web_bucket
+  key           = each.key
+  source        = "${path.module}/../../frontend/${each.key}"
+  etag          = filemd5("${path.module}/../../frontend/${each.key}")
+  content_type  = each.value
+  cache_control = "no-cache"
+}
